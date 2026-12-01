@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Shopping Rush</string>
+    <string name="black_friday">BLACK FRIDAY</string>
+    <string name="shopping_rush">SHOPPING RUSH</string>
+    <string name="left_arrow">←</string>
+    <string name="right_arrow">→</string>
+    <string name="move_left">Move left</string>
+    <string name="move_right">Move right</string>
+    <string name="life">Life</string>
+    <string name="crash">Oops! Watch out!</string>
+    <string name="game_over">Game over! Shopping again!</string>
+</resources>

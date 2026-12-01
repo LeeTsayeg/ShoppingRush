@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/main" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:layoutDirection="ltr" android:background="#FFF0F4">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="#211A20" android:text="@string/black_friday" android:textColor="#FFFFFF"
+        android:textSize="32sp" android:textStyle="bold" android:gravity="center" android:paddingTop="16dp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="#211A20" android:text="@string/shopping_rush" android:textColor="#FF9ABB"
+        android:textSize="20sp" android:letterSpacing="0.15" android:gravity="center" android:paddingBottom="16dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="end" android:padding="12dp">
+        <ImageView android:id="@+id/main_LBL_heart1" android:layout_width="36dp" android:layout_height="36dp" android:layout_marginStart="5dp" android:src="@drawable/heart" android:contentDescription="@string/life" />
+        <ImageView android:id="@+id/main_LBL_heart2" android:layout_width="36dp" android:layout_height="36dp" android:layout_marginStart="5dp" android:src="@drawable/heart" android:contentDescription="@string/life" />
+        <ImageView android:id="@+id/main_LBL_heart3" android:layout_width="36dp" android:layout_height="36dp" android:layout_marginStart="5dp" android:src="@drawable/heart" android:contentDescription="@string/life" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/main_LAY_board" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"
+        android:background="#EDCBD7" android:layout_marginLeft="12dp" android:layout_marginRight="12dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:padding="16dp">
+        <Button android:id="@+id/main_BTN_left" android:layout_width="80dp" android:layout_height="60dp"
+            android:backgroundTint="#211A20" android:text="@string/left_arrow" android:contentDescription="@string/move_left"
+            android:textColor="#FFFFFF" android:textSize="28sp" />
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <Button android:id="@+id/main_BTN_right" android:layout_width="80dp" android:layout_height="60dp"
+            android:backgroundTint="#211A20" android:text="@string/right_arrow" android:contentDescription="@string/move_right"
+            android:textColor="#FFFFFF" android:textSize="28sp" />
+    </LinearLayout>
+</LinearLayout>
