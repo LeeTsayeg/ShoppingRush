@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="#FAE7ED" android:padding="10dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/score_map" android:textColor="#211A20" android:textStyle="bold" android:textSize="18sp"/>
+    <TextView android:id="@+id/map_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/map_select" android:textColor="#67443A" android:textSize="13sp" android:paddingVertical="5dp"/>
+    <WebView android:id="@+id/map_webview" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:visibility="gone"/>
+</LinearLayout>

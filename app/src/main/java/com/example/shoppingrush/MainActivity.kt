@@ -1,34 +1,55 @@
 package com.example.shoppingrush
 
 import android.graphics.Color
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var board: LinearLayout
     private lateinit var leftButton: Button
     private lateinit var rightButton: Button
+    private lateinit var tiltHint: TextView
+    private lateinit var distanceLabel: TextView
+    private lateinit var coinsLabel: TextView
+    private lateinit var scoreLabel: TextView
     private lateinit var hearts: Array<ImageView>
     private lateinit var cells: Array<Array<ImageView>>
     private lateinit var signalManager: SignalManager
+    private lateinit var locationTracker: ScoreLocationTracker
+    private lateinit var sensorManager: SensorManager
+    private var accelerometer: Sensor? = null
+    private var mode = GameMode.BUTTONS_SLOW
+    private var delay = GameManager.SLOW_DELAY
+    private val tiltController = TiltController()
     private val gameManager = GameManager()
     private val handler = Handler(Looper.getMainLooper())
+    private var resumed = false
+    private var gameEnded = false
 
     private val runnable = object : Runnable {
         override fun run() {
+            if (!resumed || gameEnded) return
             gameManager.moveObstacles()
             handleCollision()
             updateUI()
-            handler.postDelayed(this, GameManager.DELAY)
+            if (!gameEnded) handler.postDelayed(this, delay)
         }
     }
 
@@ -41,7 +62,17 @@ class MainActivity : AppCompatActivity() {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
+
+        mode = GameMode.from(intent.getStringExtra(GameMode.EXTRA_MODE))
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+        accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        if (mode == GameMode.SENSOR && accelerometer == null) {
+            mode = GameMode.BUTTONS_SLOW
+            Toast.makeText(this, R.string.sensor_unavailable, Toast.LENGTH_LONG).show()
+        }
+        delay = mode.delay
         signalManager = SignalManager(this)
+        locationTracker = ScoreLocationTracker(this)
         findViews()
         initBoard()
         initViews()
@@ -52,6 +83,10 @@ class MainActivity : AppCompatActivity() {
         board = findViewById(R.id.main_LAY_board)
         leftButton = findViewById(R.id.main_BTN_left)
         rightButton = findViewById(R.id.main_BTN_right)
+        tiltHint = findViewById(R.id.main_LBL_tilt)
+        distanceLabel = findViewById(R.id.main_LBL_distance)
+        coinsLabel = findViewById(R.id.main_LBL_coins)
+        scoreLabel = findViewById(R.id.main_LBL_score)
         hearts = arrayOf(
             findViewById(R.id.main_LBL_heart1),
             findViewById(R.id.main_LBL_heart2),
@@ -61,22 +96,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun initBoard() {
         cells = Array(GameManager.ROWS) { Array(GameManager.COLS) { ImageView(this) } }
-        val padding = (5 * resources.displayMetrics.density).toInt()
+        val padding = (3 * resources.displayMetrics.density).toInt()
+        val divider = (1 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
         for (row in 0 until GameManager.ROWS) {
-            val rowLayout = LinearLayout(this)
-            rowLayout.orientation = LinearLayout.HORIZONTAL
-            rowLayout.layoutDirection = View.LAYOUT_DIRECTION_LTR
-            rowLayout.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-            )
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            }
             for (col in 0 until GameManager.COLS) {
                 val cell = cells[row][col]
-                cell.layoutParams = LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
-                )
+                cell.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (col < GameManager.COLS - 1) marginEnd = divider
+                }
                 cell.scaleType = ImageView.ScaleType.FIT_CENTER
                 cell.setPadding(padding, padding, padding, padding)
-                cell.setBackgroundColor(Color.parseColor(if (col == 1) "#FAE7ED" else "#EDCBD7"))
+                cell.setBackgroundColor(Color.parseColor(if (col % 2 == 0) "#EDCBD7" else "#FAE7ED"))
                 rowLayout.addView(cell)
             }
             board.addView(rowLayout)
@@ -84,55 +119,126 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
-        leftButton.setOnClickListener {
-            gameManager.moveLeft()
-            handleCollision()
-            updateUI()
-        }
-        rightButton.setOnClickListener {
-            gameManager.moveRight()
-            handleCollision()
-            updateUI()
-        }
+        findViewById<Button>(R.id.main_BTN_menu).setOnClickListener { finish() }
+        val sensors = mode == GameMode.SENSOR
+        leftButton.visibility = if (sensors) View.GONE else View.VISIBLE
+        rightButton.visibility = if (sensors) View.GONE else View.VISIBLE
+        tiltHint.visibility = if (sensors) View.VISIBLE else View.GONE
+        leftButton.setOnClickListener { movePlayer(-1) }
+        rightButton.setOnClickListener { movePlayer(1) }
+    }
+
+    private fun movePlayer(direction: Int) {
+        if (!resumed || gameEnded) return
+        if (direction < 0) gameManager.moveLeft() else gameManager.moveRight()
+        handleCollision()
+        updateUI()
     }
 
     private fun updateUI() {
         for (row in 0 until GameManager.ROWS) {
             for (col in 0 until GameManager.COLS) {
+                val cell = gameManager.getCell(row, col)
                 val image = when {
                     row == GameManager.ROWS - 1 && col == gameManager.playerPosition -> R.drawable.shopper
-                    else -> when (gameManager.getObstacle(row, col)) {
-                        1 -> R.drawable.shopping_bag
-                        2 -> R.drawable.shopping_box
-                        3 -> R.drawable.shopping_cart
-                        else -> 0
+                    else -> when (cell) {
+                        GameManager.Cell.BAG -> R.drawable.shopping_bag
+                        GameManager.Cell.BOX -> R.drawable.shopping_box
+                        GameManager.Cell.CART -> R.drawable.shopping_cart
+                        GameManager.Cell.COIN -> R.drawable.coin
+                        GameManager.Cell.EMPTY -> 0
                     }
                 }
                 cells[row][col].setImageResource(image)
             }
         }
-        for (i in hearts.indices) {
-            hearts[i].visibility = if (i < gameManager.lives) View.VISIBLE else View.INVISIBLE
+        hearts.forEachIndexed { index, heart ->
+            heart.visibility = if (index < gameManager.lives) View.VISIBLE else View.INVISIBLE
         }
+        distanceLabel.text = getString(R.string.distance_format, gameManager.distance)
+        coinsLabel.text = getString(R.string.coins_format, gameManager.coins)
+        scoreLabel.text = getString(R.string.score_format, gameManager.score)
     }
 
     private fun handleCollision() {
-        if (gameManager.checkCollision()) {
-            val gameOver = gameManager.isGameOver()
-            signalManager.crash(gameOver)
-            if (gameOver) gameManager.resetGame()
+        when (gameManager.checkCollision()) {
+            GameManager.Encounter.CRASH -> {
+                val ended = gameManager.isGameOver()
+                signalManager.crash(ended)
+                if (ended) finishGame()
+            }
+            GameManager.Encounter.COIN, GameManager.Encounter.NONE -> Unit
         }
     }
 
+    private fun finishGame() {
+        if (gameEnded) return
+        gameEnded = true
+        handler.removeCallbacks(runnable)
+        sensorManager.unregisterListener(this)
+        val position = locationTracker.recentLocation()
+        locationTracker.stop()
+        ScoreStore(this).add(
+            HighScore(gameManager.score, gameManager.distance, gameManager.coins,
+                mode.name, System.currentTimeMillis(), position?.latitude, position?.longitude)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.game_over_title)
+            .setMessage(getString(R.string.game_over_summary,
+                gameManager.score, gameManager.distance, gameManager.coins))
+            .setCancelable(false)
+            .setPositiveButton(R.string.play_again) { _, _ -> restartGame() }
+            .setNegativeButton(R.string.back_to_menu) { _, _ -> finish() }
+            .show()
+    }
+
+    private fun restartGame() {
+        gameManager.resetGame()
+        gameEnded = false
+        delay = mode.delay
+        tiltController.reset()
+        updateUI()
+        if (resumed) startGameLoop()
+    }
+
+    private fun startGameLoop() {
+        if (gameEnded) return
+        locationTracker.start()
+        if (mode == GameMode.SENSOR) accelerometer?.let {
+            tiltController.reset()
+            delay = mode.delay
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+        }
+        handler.removeCallbacks(runnable)
+        handler.postDelayed(runnable, delay)
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (!resumed || gameEnded || mode != GameMode.SENSOR || event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
+        val result = tiltController.read(event.values[0], event.values[1], event.values[2], SystemClock.elapsedRealtime())
+        delay = result.delay
+        if (result.movement != 0) movePlayer(result.movement)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
     override fun onResume() {
         super.onResume()
-        handler.removeCallbacks(runnable)
-        handler.postDelayed(runnable, GameManager.DELAY)
+        resumed = true
+        startGameLoop()
     }
 
     override fun onPause() {
-        super.onPause()
+        resumed = false
         handler.removeCallbacks(runnable)
+        sensorManager.unregisterListener(this)
+        locationTracker.stop()
         signalManager.cancel()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        signalManager.release()
+        super.onDestroy()
     }
 }

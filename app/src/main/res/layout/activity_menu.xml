@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/menu_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="#FFF0F4">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+        android:orientation="vertical" android:layoutDirection="ltr" android:padding="28dp">
+        <ImageView android:layout_width="100dp" android:layout_height="100dp" android:src="@drawable/ic_shopping_rush"
+            android:contentDescription="@string/app_name" android:layout_marginBottom="12dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/black_friday"
+            android:textColor="#211A20" android:textSize="34sp" android:textStyle="bold" android:gravity="center"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/shopping_rush"
+            android:textColor="#A82D59" android:textSize="21sp" android:letterSpacing="0.14" android:gravity="center" android:layout_marginBottom="24dp"/>
+        <Button android:id="@+id/menu_slow" android:layout_width="match_parent" android:layout_height="60dp"
+            android:backgroundTint="#211A20" android:textColor="#FFFFFF" android:text="@string/mode_slow" android:textSize="16sp"/>
+        <Button android:id="@+id/menu_fast" android:layout_width="match_parent" android:layout_height="60dp"
+            android:backgroundTint="#211A20" android:textColor="#FFFFFF" android:text="@string/mode_fast" android:textSize="16sp"/>
+        <Button android:id="@+id/menu_sensor" android:layout_width="match_parent" android:layout_height="60dp"
+            android:backgroundTint="#A82D59" android:textColor="#FFFFFF" android:text="@string/mode_sensor" android:textSize="16sp"/>
+        <Button android:id="@+id/menu_scores" android:layout_width="match_parent" android:layout_height="60dp"
+            android:layout_marginTop="12dp" android:backgroundTint="#EDCBD7" android:textColor="#211A20"
+            android:text="@string/high_scores" android:textSize="16sp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+            android:text="@string/location_explanation" android:gravity="center" android:textColor="#67443A" android:textSize="13sp"/>
+    </LinearLayout>
+</ScrollView>
