@@ -22,9 +22,8 @@ class HighScoresActivity : AppCompatActivity() {
         // Separate fragments communicate through FragmentResult, not direct view access.
         supportFragmentManager.setFragmentResultListener(ScoreListFragment.RESULT_KEY, this) { _, result ->
             val index = result.getInt(ScoreListFragment.KEY_INDEX, -1)
-            val score = ScoreStore(this).load().getOrNull(index)
             (supportFragmentManager.findFragmentById(R.id.scores_map_fragment) as? ScoreMapFragment)
-                ?.showScore(score)
+                ?.showScore(index)
         }
     }
 }

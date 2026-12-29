@@ -42,6 +42,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val handler = Handler(Looper.getMainLooper())
     private var resumed = false
     private var gameEnded = false
+    private var pendingScore: HighScore? = null
+    private var savingDialog: AlertDialog? = null
 
     private val runnable = object : Runnable {
         override fun run() {
@@ -176,12 +178,29 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         gameEnded = true
         handler.removeCallbacks(runnable)
         sensorManager.unregisterListener(this)
-        val position = locationTracker.recentLocation()
-        locationTracker.stop()
-        ScoreStore(this).add(
-            HighScore(gameManager.score, gameManager.distance, gameManager.coins,
-                mode.name, System.currentTimeMillis(), position?.latitude, position?.longitude)
-        )
+        // Capture game values now, then save only once the asynchronous location request finishes.
+        pendingScore = HighScore(gameManager.score, gameManager.distance, gameManager.coins,
+            mode.name, System.currentTimeMillis())
+        savingDialog = AlertDialog.Builder(this)
+            .setMessage(R.string.saving_score)
+            .setCancelable(false)
+            .show()
+        locationTracker.getLocation { location ->
+            savePendingScore(location?.latitude, location?.longitude)
+            savingDialog?.dismiss()
+            savingDialog = null
+            if (!isFinishing && !isDestroyed) showGameOver()
+        }
+    }
+
+    private fun savePendingScore(latitude: Double? = null, longitude: Double? = null) {
+        val score = pendingScore ?: return
+        pendingScore = null
+        val withLocation = score.copy(latitude = latitude, longitude = longitude)
+        ScoreStore(this).add(if (withLocation.hasLocation) withLocation else score)
+    }
+
+    private fun showGameOver() {
         AlertDialog.Builder(this)
             .setTitle(R.string.game_over_title)
             .setMessage(getString(R.string.game_over_summary,
@@ -203,7 +222,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun startGameLoop() {
         if (gameEnded) return
-        locationTracker.start()
         if (mode == GameMode.SENSOR) accelerometer?.let {
             tiltController.reset()
             delay = mode.delay
@@ -232,12 +250,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         resumed = false
         handler.removeCallbacks(runnable)
         sensorManager.unregisterListener(this)
-        locationTracker.stop()
         signalManager.cancel()
         super.onPause()
     }
 
     override fun onDestroy() {
+        // If the screen is destroyed during the request, keep the score without a location.
+        locationTracker.cancel()
+        savePendingScore()
+        savingDialog?.dismiss()
+        savingDialog = null
         signalManager.release()
         super.onDestroy()
     }

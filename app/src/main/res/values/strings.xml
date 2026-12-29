@@ -35,6 +35,10 @@
     <string name="score_map">Record location</string>
     <string name="map_select">Select a score to display its saved location.</string>
     <string name="map_no_location">No location was available for this score.</string>
-    <string name="map_coordinates">Saved location: %1$s · OpenStreetMap</string>
-    <string name="map_error">Map unavailable. Saved coordinates: %1$s. Check your internet connection and select the score again.</string>
+    <string name="map_coordinates">Saved location: %1$s</string>
+    <string name="map_key_missing">Google Maps needs an API key. See the project README.</string>
+    <string name="map_services_missing">Google Maps requires Google Play services.</string>
+    <string name="map_no_scores">No saved score locations yet.</string>
+    <string name="saving_score">Saving score…</string>
+    <string name="marker_title">#%1$d · %2$d points</string>
 </resources>

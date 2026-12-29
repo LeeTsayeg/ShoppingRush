@@ -6,6 +6,6 @@
         android:text="@string/score_map" android:textColor="#211A20" android:textStyle="bold" android:textSize="18sp"/>
     <TextView android:id="@+id/map_status" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="@string/map_select" android:textColor="#67443A" android:textSize="13sp" android:paddingVertical="5dp"/>
-    <WebView android:id="@+id/map_webview" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="1" android:visibility="gone"/>
+    <FrameLayout android:id="@+id/map_container" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1"/>
 </LinearLayout>

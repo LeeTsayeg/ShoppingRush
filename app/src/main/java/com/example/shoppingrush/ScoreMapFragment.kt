@@ -1,123 +1,148 @@
 package com.example.shoppingrush
 
-import android.annotation.SuppressLint
-import android.net.Uri
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.TextView
+import androidx.core.view.doOnLayout
 import androidx.fragment.app.Fragment
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.SupportMapFragment
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.Marker
+import com.google.android.gms.maps.model.MarkerOptions
 import java.util.Locale
 
-/**
- * An actual interactive OpenStreetMap embed. No API key required.
- * Only the user's selected saved location is sent to the map provider.
- */
+/** The map shows every stored location; tapping a score moves the camera to its marker. */
 class ScoreMapFragment : Fragment(R.layout.fragment_score_map) {
-    private var map: WebView? = null
+    private var googleMap: GoogleMap? = null
     private var status: TextView? = null
-    private var latitude: Double? = null
-    private var longitude: Double? = null
-    private var selectionMade = false
+    private var scores: List<HighScore> = emptyList()
+    private val markers = mutableMapOf<Int, Marker>()
+    private var selectedIndex = -1
+    private var lastValidIndex = -1
+    private var mapUnavailable = false
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         status = view.findViewById(R.id.map_status)
-        map = view.findViewById<WebView>(R.id.map_webview).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.setGeolocationEnabled(false)
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val uri = request.url
-                    return uri.scheme != "https" ||
-                        (uri.host != "www.openstreetmap.org" && uri.host != "openstreetmap.org")
-                }
+        scores = ScoreStore(requireContext()).load()
+        selectedIndex = savedInstanceState?.getInt("selectedIndex", -1) ?: selectedIndex
+        lastValidIndex = savedInstanceState?.getInt("lastValidIndex", -1) ?: lastValidIndex
+        val container = view.findViewById<View>(R.id.map_container)
 
-                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                    if (request.isForMainFrame && request.url.scheme == "https") showMapError()
-                }
-
-                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
-                    if (request.isForMainFrame && request.url.scheme == "https") showMapError()
-                }
-            }
+        // Without a key or Play services, keep the score list usable.
+        val appInfo = requireContext().packageManager.getApplicationInfo(
+            requireContext().packageName, PackageManager.GET_META_DATA
+        )
+        val key = appInfo.metaData?.getString("com.google.android.geo.API_KEY")
+        val error = when {
+            key.isNullOrBlank() || key == "DEFAULT_API_KEY" -> R.string.map_key_missing
+            GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(requireContext()) !=
+                ConnectionResult.SUCCESS -> R.string.map_services_missing
+            else -> null
         }
-        if (savedInstanceState != null) {
-            selectionMade = savedInstanceState.getBoolean("selected")
-            if (savedInstanceState.containsKey("lat")) {
-                latitude = savedInstanceState.getDouble("lat")
-                longitude = savedInstanceState.getDouble("lon")
-            }
-        }
-        render()
-    }
-
-    fun showScore(score: HighScore?) {
-        selectionMade = score != null
-        latitude = if (score?.hasLocation == true) score.latitude else null
-        longitude = if (score?.hasLocation == true) score.longitude else null
-        render()
-    }
-
-    private fun render() {
-        val webView = map ?: return
-        val lat = latitude
-        val lon = longitude
-        if (lat == null || lon == null) {
-            webView.stopLoading()
-            webView.loadUrl("about:blank")
-            webView.visibility = View.GONE
-            status?.text = getString(if (selectionMade) R.string.map_no_location else R.string.map_select)
+        mapUnavailable = error != null
+        if (error != null) {
+            container.visibility = View.GONE
+            status?.setText(error)
             return
         }
 
-        // OSM uses Web Mercator; bound the viewport to its supported extent.
-        val centerLat = lat.coerceIn(-85.0, 85.0)
-        val south = (centerLat - 0.015).coerceAtLeast(-85.05)
-        val north = (centerLat + 0.015).coerceAtMost(85.05)
-        val west = (lon - 0.02).coerceAtLeast(-180.0)
-        val east = (lon + 0.02).coerceAtMost(180.0)
-        val url = Uri.parse("https://www.openstreetmap.org/export/embed.html").buildUpon()
-            .appendQueryParameter("bbox", "$west,$south,$east,$north")
-            .appendQueryParameter("layer", "mapnik")
-            .appendQueryParameter("marker", "$centerLat,$lon")
-            .build()
-        status?.text = getString(R.string.map_coordinates, coordinates(lat, lon))
-        webView.visibility = View.VISIBLE
-        webView.loadUrl(url.toString())
+        updateStatus()
+        val mapFragment = childFragmentManager.findFragmentById(R.id.map_container) as? SupportMapFragment
+            ?: SupportMapFragment.newInstance().also {
+                childFragmentManager.beginTransaction().replace(R.id.map_container, it).commitNow()
+            }
+        mapFragment.getMapAsync { map ->
+            // Ignore callbacks for an old, destroyed fragment view.
+            if (this.view !== view) return@getMapAsync
+            googleMap = map
+            map.clear()
+            markers.clear()
+            scores.forEachIndexed { index, score ->
+                position(score)?.let { point ->
+                    map.addMarker(MarkerOptions().position(point)
+                        .title(getString(R.string.marker_title, index + 1, score.score)))
+                        ?.let { markers[index] = it }
+                }
+            }
+
+            // A score may already have been tapped before Google Maps finished loading.
+            if (lastValidIndex in markers) {
+                focusScore(lastValidIndex, animate = false)
+            } else {
+                container.doOnLayout {
+                    if (this.view === view && lastValidIndex !in markers) showAllScores(map, it)
+                }
+            }
+        }
     }
 
-    private fun showMapError() {
-        val lat = latitude ?: return
-        val lon = longitude ?: return
-        status?.text = getString(R.string.map_error, coordinates(lat, lon))
+    fun showScore(index: Int) {
+        selectedIndex = index
+        if (position(scores.getOrNull(index)) != null) {
+            lastValidIndex = index
+            focusScore(index, animate = true)
+        }
+        // A score without location does not move the map or erase the existing markers.
+        updateStatus()
     }
 
-    private fun coordinates(lat: Double, lon: Double) = String.format(Locale.US, "%.5f, %.5f", lat, lon)
+    private fun position(score: HighScore?): LatLng? =
+        if (score?.hasLocation == true) LatLng(score.latitude!!, score.longitude!!) else null
+
+    private fun focusScore(index: Int, animate: Boolean) {
+        val map = googleMap ?: return
+        val marker = markers[index] ?: return
+        val update = CameraUpdateFactory.newLatLngZoom(marker.position, 15f)
+        if (animate) map.animateCamera(update) else map.moveCamera(update)
+        marker.showInfoWindow()
+    }
+
+    private fun showAllScores(map: GoogleMap, container: View) {
+        val positions = markers.values.map { it.position }.distinct()
+        if (positions.isEmpty()) return
+        if (positions.size == 1) {
+            map.moveCamera(CameraUpdateFactory.newLatLngZoom(positions.first(), 15f))
+            return
+        }
+        val bounds = LatLngBounds.builder().apply { positions.forEach { include(it) } }.build()
+        val padding = (24 * resources.displayMetrics.density).toInt()
+            .coerceAtMost((minOf(container.width, container.height) / 4).coerceAtLeast(0))
+        if (container.width > 0 && container.height > 0) {
+            map.moveCamera(CameraUpdateFactory.newLatLngBounds(
+                bounds, container.width, container.height, padding
+            ))
+        }
+    }
+
+    private fun updateStatus() {
+        if (mapUnavailable) return
+        val score = scores.getOrNull(selectedIndex)
+        val point = position(score)
+        status?.text = when {
+            point != null -> getString(R.string.map_coordinates,
+                String.format(Locale.US, "%.5f, %.5f", point.latitude, point.longitude))
+            score != null -> getString(R.string.map_no_location)
+            scores.none { it.hasLocation } -> getString(R.string.map_no_scores)
+            else -> getString(R.string.map_select)
+        }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("selected", selectionMade)
-        latitude?.let { outState.putDouble("lat", it) }
-        longitude?.let { outState.putDouble("lon", it) }
+        outState.putInt("selectedIndex", selectedIndex)
+        outState.putInt("lastValidIndex", lastValidIndex)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroyView() {
-        map?.let {
-            it.stopLoading()
-            (it.parent as? ViewGroup)?.removeView(it)
-            it.destroy()
-        }
-        map = null
+        googleMap = null
+        markers.clear()
         status = null
         super.onDestroyView()
     }
